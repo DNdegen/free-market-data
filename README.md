@@ -1,2 +1,113 @@
-# free-market-data
-Free market data for trading bots. Crypto, stocks, futures. Public endpoints, mostly no API keys.
+# free market data for trading bots
+
+Crypto, stocks, futures, macro. No paid data plans. Most of it needs no API key.
+
+Curated by [@DN_degen](https://x.com/DN_degen) for people building trading bots, terminals and dashboards.
+
+> All crypto APIs below have public market-data endpoints that work **without an API key**.
+> Stocks & futures are split into "no key" and "free key".
+> Rate limits apply, and providers change their terms, so check the docs before you build on one.
+
+---
+
+## Prices & market caps
+
+| API | Good for | Docs |
+|---|---|---|
+| CoinGecko (keyless public API) | Prices, markets, coin metadata, historical charts | [docs](https://docs.coingecko.com/docs/keyless-public-api) |
+| CoinCap | Real-time prices, market caps, assets | [coincap.io](https://coincap.io) |
+| Coinlore | Coins, tickers, markets, global metrics | [coinlore.com/cryptocurrency-data-api](https://www.coinlore.com/cryptocurrency-data-api) |
+| Coinpaprika | Tickers, exchanges, events, asset history | [api.coinpaprika.com](https://api.coinpaprika.com) |
+
+## Exchanges (public market data)
+
+Order books, trades, candles and tickers are public. Only trading and account routes need keys.
+
+| API | Good for | Docs |
+|---|---|---|
+| Binance Spot | Order books, klines, 24h tickers | [developers.binance.com](https://developers.binance.com) |
+| Binance USD-M Futures | Funding rates, open interest, mark price | [developers.binance.com](https://developers.binance.com) |
+| Bybit v5 | Spot and perp tickers, order books, funding | [bybit-exchange.github.io/docs](https://bybit-exchange.github.io/docs/) |
+| OKX | Tickers, candles, funding, open interest | [okx.com/docs-v5](https://www.okx.com/docs-v5/en/) |
+| Kraken | Spot tickers, OHLC, order books | [docs.kraken.com](https://docs.kraken.com) |
+| Bitfinex | Spot, derivatives, funding, order books | [docs.bitfinex.com](https://docs.bitfinex.com) |
+| Hyperliquid | Perp mids, order books, funding, wallet positions | [hyperliquid.gitbook.io](https://hyperliquid.gitbook.io/hyperliquid-docs) |
+
+## DEX & memecoins
+
+| API | Good for | Docs |
+|---|---|---|
+| DexScreener | Pairs, liquidity, volume, new tokens on every chain | [docs.dexscreener.com](https://docs.dexscreener.com) |
+| GeckoTerminal | DEX pools, OHLCV, trending pools | [geckoterminal.com](https://www.geckoterminal.com) |
+
+## DeFi & on-chain
+
+| API | Good for | Docs |
+|---|---|---|
+| DefiLlama | TVL, yields, stablecoins, DEX volumes | [defillama.com/docs/api](https://defillama.com/docs/api) |
+| Chainlink Data Feeds | Oracle price feeds, read on-chain | [docs.chain.link](https://docs.chain.link/data-feeds) |
+| mempool.space | Bitcoin fees, blocks, mempool | [mempool.space/docs/api](https://mempool.space/docs/api) |
+
+## Sentiment
+
+| API | Good for | Docs |
+|---|---|---|
+| Alternative.me | Crypto Fear & Greed Index | [alternative.me/crypto/fear-and-greed-index](https://alternative.me/crypto/fear-and-greed-index/) |
+
+---
+
+## Stocks & futures (NYSE / NASDAQ / CME)
+
+Heads up: real-time data straight from NYSE, NASDAQ and CME is licensed and paid.
+What's free is **delayed, end-of-day or historical** data. More than enough for backtests, screeners and swing bots.
+
+**No key:**
+
+| API | Good for | Docs |
+|---|---|---|
+| Yahoo Finance (via `yfinance`) | Stocks, ETFs, indices, futures like `ES=F` / `NQ=F` / `CL=F`. Unofficial, can break | [github.com/ranaroussi/yfinance](https://github.com/ranaroussi/yfinance) |
+| Stooq | Free daily OHLCV CSVs for US stocks, indices, futures | [stooq.com](https://stooq.com) |
+| SEC EDGAR | Filings, fundamentals, insider trades for every US-listed company (send a User-Agent header) | [sec.gov/edgar](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) |
+| CFTC Commitments of Traders | Weekly positioning of big players in CME futures | [cftc.gov](https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm) |
+
+**Free key (signup, no card):**
+
+| API | Good for | Docs |
+|---|---|---|
+| Alpha Vantage | Stocks, forex, intraday and daily candles | [alphavantage.co](https://www.alphavantage.co/documentation/) |
+| Finnhub | US stock quotes, company news, earnings | [finnhub.io/docs/api](https://finnhub.io/docs/api) |
+| Twelve Data | Stocks, ETFs, indices, forex, crypto in one API | [twelvedata.com/docs](https://twelvedata.com/docs) |
+| Polygon.io | US stocks and options, delayed on the free plan | [polygon.io/docs](https://polygon.io/docs) |
+| Nasdaq Data Link | Free datasets, incl. historical futures | [data.nasdaq.com](https://data.nasdaq.com) |
+| FRED | Macro: rates, CPI, yields, everything the Fed tracks | [fred.stlouisfed.org/docs/api](https://fred.stlouisfed.org/docs/api/fred/) |
+
+---
+
+## Quick test
+
+Paste into a terminal. No signup, no key:
+
+```bash
+# BTC price from Binance
+curl "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT"
+
+# Fear & Greed Index
+curl "https://api.alternative.me/fng/"
+```
+
+```python
+# S&P 500 futures (CME) daily candles, pip install yfinance
+import yfinance as yf
+print(yf.download("ES=F", period="1mo"))
+```
+
+## Want more?
+
+The bigger catalog (100+ free and free-tier crypto APIs, keyed ones included) is
+[narekgevorgyan/free-crypto-apis](https://github.com/narekgevorgyan/free-crypto-apis).
+
+Found a dead link or a keyless API that should be here? Open an issue.
+
+---
+
+Not financial advice. Data is provided by each API's owner under their own terms.
