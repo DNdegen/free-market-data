@@ -4,6 +4,31 @@ Crypto, stocks, futures, macro. No paid data plans. Most of it needs no API key.
 
 Curated by [@DN_degen](https://x.com/DN_degen) for people building trading bots, terminals and dashboards.
 
+## ⚡ Quick start
+
+Node.js 18+. Nothing to install.
+
+```bash
+git clone https://github.com/DNdegen/free-market-data.git
+cd free-market-data
+node market.mjs pulse          # BTC on 7 venues + funding + fear & greed
+node market.mjs funding SOL    # funding rates across 4 exchanges
+node market.mjs list futures   # endpoints by category
+node market.mjs get okx-oi     # call any endpoint by id
+node market.mjs check          # which endpoints answer right now
+```
+
+## What's inside
+
+| File | What it does |
+|---|---|
+| `catalog.json` | 29 keyless endpoints from 18 providers: URL, method, what it returns. Feed it to your bot or AI agent |
+| `market.mjs` | Zero-dependency CLI: price spread across venues, funding scan, endpoint checker |
+| `examples/btc_price.py` | BTC on 3 exchanges + spread, plain Python |
+| `examples/funding_scan.py` | Highest and lowest funding on every Hyperliquid perp in one call |
+| `examples/es_futures.py` | S&P 500, Nasdaq and oil futures from CME (delayed) |
+| `examples/new_pairs.mjs` | Search DEX pairs on every chain with liquidity filter |
+
 > All crypto APIs below have public market-data endpoints that work **without an API key**.
 > Stocks & futures are split into "no key" and "free key".
 > Rate limits apply, and providers change their terms, so check the docs before you build on one.
@@ -15,7 +40,6 @@ Curated by [@DN_degen](https://x.com/DN_degen) for people building trading bots,
 | API | Good for | Docs |
 |---|---|---|
 | CoinGecko (keyless public API) | Prices, markets, coin metadata, historical charts | [docs](https://docs.coingecko.com/docs/keyless-public-api) |
-| CoinCap | Real-time prices, market caps, assets | [coincap.io](https://coincap.io) |
 | Coinlore | Coins, tickers, markets, global metrics | [coinlore.com/cryptocurrency-data-api](https://www.coinlore.com/cryptocurrency-data-api) |
 | Coinpaprika | Tickers, exchanges, events, asset history | [api.coinpaprika.com](https://api.coinpaprika.com) |
 
@@ -30,8 +54,11 @@ Order books, trades, candles and tickers are public. Only trading and account ro
 | Bybit v5 | Spot and perp tickers, order books, funding | [bybit-exchange.github.io/docs](https://bybit-exchange.github.io/docs/) |
 | OKX | Tickers, candles, funding, open interest | [okx.com/docs-v5](https://www.okx.com/docs-v5/en/) |
 | Kraken | Spot tickers, OHLC, order books | [docs.kraken.com](https://docs.kraken.com) |
+| Coinbase Exchange | Spot tickers, candles, order books | [docs.cdp.coinbase.com](https://docs.cdp.coinbase.com/exchange/docs/welcome) |
+| KuCoin | Spot tickers, order books | [kucoin.com/docs](https://www.kucoin.com/docs-new) |
 | Bitfinex | Spot, derivatives, funding, order books | [docs.bitfinex.com](https://docs.bitfinex.com) |
 | Hyperliquid | Perp mids, order books, funding, wallet positions | [hyperliquid.gitbook.io](https://hyperliquid.gitbook.io/hyperliquid-docs) |
+| Deribit | BTC/ETH index, options data | [docs.deribit.com](https://docs.deribit.com) |
 
 ## DEX & memecoins
 
@@ -39,6 +66,7 @@ Order books, trades, candles and tickers are public. Only trading and account ro
 |---|---|---|
 | DexScreener | Pairs, liquidity, volume, new tokens on every chain | [docs.dexscreener.com](https://docs.dexscreener.com) |
 | GeckoTerminal | DEX pools, OHLCV, trending pools | [geckoterminal.com](https://www.geckoterminal.com) |
+| Jupiter | Solana token prices | [dev.jup.ag](https://dev.jup.ag) |
 
 ## DeFi & on-chain
 

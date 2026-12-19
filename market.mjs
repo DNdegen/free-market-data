@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+// free-market-data CLI by @DN_degen
+// Node 18+. No packages, no API keys.
+//
+//   node market.mjs list [category]   show endpoints from catalog.json
+//   node market.mjs get <id>          call one endpoint and print the JSON
+//   node market.mjs pulse             BTC price on 7 venues + funding + fear & greed
+//   node market.mjs funding [COIN]    funding rates across exchanges (default BTC)
+//   node market.mjs check             ping every endpoint, show which ones answer
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const catalog = JSON.parse(readFileSync(join(here, 'catalog.json'), 'utf8'));
+const UA = 'free-market-data/1.0 (github.com/DNdegen/free-market-data)';
+
+const c = { g: s => `\x1b[32m${s}\x1b[0m`, r: s => `\x1b[31m${s}\x1b[0m`, y: s => `\x1b[33m${s}\x1b[0m`, d: s => `\x1b[2m${s}\x1b[0m`, b: s => `\x1b[1m${s}\x1b[0m` };
+
+async function call(url, opts = {}, timeoutMs = 10000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...opts, signal: ctrl.signal, headers: { 'User-Agent': UA, ...(opts.headers || {}) } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function callEndpoint(e) {
+  if (e.method === 'POST') return call(e.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(e.body) });
+  return call(e.url);
+}
+const hl = body => call('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const usd = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = n => (n >= 0 ? '+' : '') + (n * 100).toFixed(4) + '%';
+
+async function settle(rows) {
+  const out = await Promise.allSettled(rows.map(([, fn]) => fn()));
+  return rows.map(([name], i) => [name, out[i].status === 'fulfilled' ? out[i].value : null, out[i].reason]);
+}
+
+async function pulse() {
+  const prices = await settle([
+    ['Binance',     async () => +(await call('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT')).price],
+    ['Coinbase',    async () => +(await call('https://api.exchange.coinbase.com/products/BTC-USD/ticker')).price],
+    ['Kraken',      async () => +(await call('https://api.kraken.com/0/public/Ticker?pair=XBTUSD')).result.XXBTZUSD.c[0]],
+    ['OKX',         async () => +(await call('https://www.okx.com/api/v5/market/ticker?instId=BTC-USDT')).data[0].last],
+    ['Bybit',       async () => +(await call('https://api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT')).result.list[0].lastPrice],
+    ['KuCoin',      async () => +(await call('https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=BTC-USDT')).data.price],
+    ['Hyperliquid', async () => +(await hl({ type: 'allMids' })).BTC],
+  ]);
+  console.log(c.b('\nBTC PRICE · 7 VENUES'));
+  const ok = prices.filter(p => p[1]);
+  const vals = ok.map(p => p[1]);
+  const hi = Math.max(...vals), lo = Math.min(...vals);
+  for (const [name, v, err] of prices) {
+    if (!v) { console.log(`  ${name.padEnd(12)} ${c.r('no answer')} ${c.d(err?.message || '')}`); continue; }
+    const tag = v === hi ? c.g(' ▲ highest') : v === lo ? c.r(' ▼ lowest') : '';
+    console.log(`  ${name.padEnd(12)} ${usd(v)}${tag}`);
+  }
+  if (vals.length > 1) console.log(c.d(`  spread: ${usd(hi - lo)} (${((hi - lo) / lo * 10000).toFixed(1)} bps)`));
+  await funding('BTC');
+  const [fng, fees] = await settle([
+    ['fng', async () => (await call('https://api.alternative.me/fng/')).data[0]],
+    ['fees', async () => call('https://mempool.space/api/v1/fees/recommended')],
+  ]);
+  console.log(c.b('\nSENTIMENT & CHAIN'));
+  if (fng[1]) console.log(`  Fear & Greed   ${c.y(fng[1].value)} · ${fng[1].value_classification}`);
+  if (fees[1]) console.log(`  BTC fees       fast ${fees[1].fastestFee} · 30m ${fees[1].halfHourFee} · 1h ${fees[1].hourFee} sat/vB`);
+  console.log();
+}
+
+async function funding(coin = 'BTC') {
+  coin = coin.toUpperCase();
+  const rows = await settle([
+    ['Binance',     async () => +(await call(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${coin}USDT`)).lastFundingRate],
+    ['Bybit',       async () => +(await call(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${coin}USDT`)).result.list[0].fundingRate],
+    ['OKX',         async () => +(await call(`https://www.okx.com/api/v5/public/funding-rate?instId=${coin}-USDT-SWAP`)).data[0].fundingRate],
+    ['Hyperliquid', async () => {
+      const [meta, ctx] = await hl({ type: 'metaAndAssetCtxs' });
+      const i = meta.universe.findIndex(u => u.name === coin);
+      if (i < 0) throw new Error('not listed');
+      return +ctx[i].funding;
+    }],
+  ]);
+  console.log(c.b(`\n${coin} FUNDING`) + c.d('  (Hyperliquid is hourly, others per 8h)'));
+  for (const [name, v, err] of rows) {
+    if (v === null || Number.isNaN(v)) { console.log(`  ${name.padEnd(12)} ${c.r('no answer')} ${c.d(err?.message || '')}`); continue; }
+    console.log(`  ${name.padEnd(12)} ${(v >= 0 ? c.g : c.r)(pct(v))}`);
+  }
+}
+
+function list(cat) {
+  const rows = catalog.endpoints.filter(e => !cat || e.category === cat);
+  const cats = [...new Set(catalog.endpoints.map(e => e.category))];
+  console.log(c.b(`\n${rows.length} endpoints`) + c.d(`  categories: ${cats.join(', ')}`));
+  for (const e of rows) console.log(`  ${c.y(e.id.padEnd(24))} ${e.provider.padEnd(26)} ${c.d(e.returns)}`);
+  console.log(c.d('\n  node market.mjs get <id>\n'));
+}
+
+async function get(id) {
+  const e = catalog.endpoints.find(x => x.id === id);
+  if (!e) { console.log(c.r(`unknown id: ${id}`)); return list(); }
+  console.log(c.d(`${e.method} ${e.url}`));
+  const data = await callEndpoint(e);
+  const text = JSON.stringify(data, null, 2);
+  console.log(text.length > 4000 ? text.slice(0, 4000) + c.d('\n… (cut, full response is bigger)') : text);
+}
+
+async function check() {
+  console.log(c.b(`\nchecking ${catalog.endpoints.length} endpoints…\n`));
+  const res = await settle(catalog.endpoints.map(e => [e.id, () => callEndpoint(e)]));
+  let ok = 0;
+  for (const [id, v, err] of res) {
+    if (v) ok++;
+    console.log(`  ${v ? c.g('OK  ') : c.r('FAIL')} ${id.padEnd(24)} ${v ? '' : c.d(err?.message || '')}`);
+  }
+  console.log(c.b(`\n${ok}/${res.length} answered`) + c.d('  (some providers block certain countries or cloud IPs)\n'));
+}
+
+const [cmd, arg] = process.argv.slice(2);
+const cmds = { list: () => list(arg), get: () => get(arg), pulse, funding: () => funding(arg), check };
+if (!cmds[cmd]) {
+  console.log(`
+${c.b('free-market-data')} ${c.d('by @DN_degen · no API keys')}
+
+  node market.mjs pulse            BTC on 7 venues + funding + fear & greed
+  node market.mjs funding SOL      funding rates across exchanges
+  node market.mjs list [category]  all endpoints
+  node market.mjs get <id>         call one endpoint
+  node market.mjs check            which endpoints answer right now
+`);
+} else {
+  try { await cmds[cmd](); } catch (e) { console.error(c.r(e.message)); process.exitCode = 1; }
+}
