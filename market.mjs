@@ -7,6 +7,8 @@
 //   node market.mjs pulse             BTC price on 7 venues + funding + fear & greed
 //   node market.mjs funding [COIN]    funding rates across exchanges (default BTC)
 //   node market.mjs check             ping every endpoint, show which ones answer
+//   node market.mjs arb [N]           funding spread scanner: same coin, different funding on Binance / Bybit / Hyperliquid
+//   node market.mjs movers            biggest 24h movers on Binance perps (liquid coins only)
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -93,6 +95,77 @@ async function funding(coin = 'BTC') {
   }
 }
 
+async function arb(top = 10) {
+  top = Number(top) || 10;
+  const [bn, bnInfo, by, hlRes] = await Promise.allSettled([
+    call('https://fapi.binance.com/fapi/v1/premiumIndex'),
+    call('https://fapi.binance.com/fapi/v1/fundingInfo'),
+    call('https://api.bybit.com/v5/market/tickers?category=linear'),
+    hl({ type: 'metaAndAssetCtxs' }),
+  ]);
+  const venues = {}; // coin -> { venue: hourlyRate }
+  const add = (coin, venue, hourly) => {
+    if (!Number.isFinite(hourly)) return;
+    (venues[coin] ||= {})[venue] = hourly;
+  };
+  const used = [];
+  if (bn.status === 'fulfilled') {
+    used.push('Binance');
+    const hours = {};
+    if (bnInfo.status === 'fulfilled') for (const i of bnInfo.value) hours[i.symbol] = Number(i.fundingIntervalHours) || 8;
+    for (const r of bn.value) {
+      if (!r.symbol.endsWith('USDT')) continue;
+      add(r.symbol.slice(0, -4), 'Binance', Number(r.lastFundingRate) / (hours[r.symbol] || 8));
+    }
+  }
+  if (by.status === 'fulfilled') {
+    used.push('Bybit');
+    for (const r of by.value.result.list) {
+      if (!r.symbol.endsWith('USDT') || r.fundingRate === '') continue;
+      if (Number(r.turnover24h) < 1_000_000) continue; // skip illiquid contracts
+      add(r.symbol.slice(0, -4), 'Bybit', Number(r.fundingRate) / (Number(r.fundingIntervalHour) || 8));
+    }
+  }
+  if (hlRes.status === 'fulfilled') {
+    used.push('Hyperliquid');
+    const [meta, ctx] = hlRes.value;
+    meta.universe.forEach((u, i) => {
+      const c = ctx[i];
+      if (!c || Number(c.dayNtlVlm) < 1_000_000) return;
+      add(u.name, 'Hyperliquid', Number(c.funding));
+    });
+  }
+  const rows = Object.entries(venues)
+    .filter(([, v]) => Object.keys(v).length >= 2)
+    .map(([coin, v]) => {
+      const list = Object.entries(v).sort((a, b) => a[1] - b[1]);
+      const lo = list[0], hi = list[list.length - 1];
+      return { coin, lo, hi, spread: hi[1] - lo[1] };
+    })
+    .sort((a, b) => b.spread - a.spread)
+    .slice(0, top);
+  const apr = h => (h * 24 * 365 * 100).toFixed(1) + '%';
+  console.log(c.b(`\nFUNDING SPREAD SCANNER`) + c.d(`  ${used.join(' · ')} · rates normalized to 1h\n`));
+  console.log(c.d('  coin        long here (pays less)        short here (gets paid)        spread/yr'));
+  for (const r of rows) {
+    console.log(`  ${c.y(r.coin.padEnd(10))}  ${(r.lo[0] + ' ' + pct(r.lo[1])).padEnd(28)} ${(r.hi[0] + ' ' + pct(r.hi[1])).padEnd(29)} ${c.g(apr(r.spread))}`);
+  }
+  console.log(c.d('\n  spread/yr = hourly difference × 24 × 365, before fees, slippage and price moves.'));
+  console.log(c.d('  funding changes every hour. this is a scanner, not a signal.\n'));
+}
+
+async function movers() {
+  const all = await call('https://fapi.binance.com/fapi/v1/ticker/24hr');
+  const liquid = all.filter(t => t.symbol.endsWith('USDT') && Number(t.quoteVolume) > 20_000_000);
+  const sorted = liquid.sort((a, b) => Number(b.priceChangePercent) - Number(a.priceChangePercent));
+  const line = t => { const p = Number(t.priceChangePercent); return `  ${c.y(t.symbol.replace('USDT', '').padEnd(10))} ${(p >= 0 ? c.g : c.r)(((p >= 0 ? '+' : '') + p.toFixed(2) + '%').padEnd(9))} ${c.d('vol $' + Math.round(Number(t.quoteVolume) / 1e6) + 'M')}`; };
+  console.log(c.b('\nTOP GAINERS · 24h') + c.d(`  Binance perps with $20M+ volume (${liquid.length} coins)`));
+  sorted.slice(0, 8).forEach(t => console.log(line(t)));
+  console.log(c.b('\nTOP LOSERS · 24h'));
+  sorted.slice(-8).reverse().forEach(t => console.log(line(t)));
+  console.log();
+}
+
 function list(cat) {
   const rows = catalog.endpoints.filter(e => !cat || e.category === cat);
   const cats = [...new Set(catalog.endpoints.map(e => e.category))];
@@ -122,7 +195,7 @@ async function check() {
 }
 
 const [cmd, arg] = process.argv.slice(2);
-const cmds = { list: () => list(arg), get: () => get(arg), pulse, funding: () => funding(arg), check };
+const cmds = { list: () => list(arg), get: () => get(arg), pulse, funding: () => funding(arg), check, arb: () => arb(arg), movers };
 if (!cmds[cmd]) {
   console.log(`
 ${c.b('free-market-data')} ${c.d('by @DN_degen · no API keys')}
@@ -132,6 +205,8 @@ ${c.b('free-market-data')} ${c.d('by @DN_degen · no API keys')}
   node market.mjs list [category]  all endpoints
   node market.mjs get <id>         call one endpoint
   node market.mjs check            which endpoints answer right now
+  node market.mjs arb              funding spread scanner across 3 exchanges
+  node market.mjs movers           biggest 24h movers on Binance perps
 `);
 } else {
   try { await cmds[cmd](); } catch (e) { console.error(c.r(e.message)); process.exitCode = 1; }
