@@ -16,14 +16,30 @@ node market.mjs funding SOL    # funding rates across 4 exchanges
 node market.mjs list futures   # endpoints by category
 node market.mjs get okx-oi     # call any endpoint by id
 node market.mjs check          # which endpoints answer right now
+node market.mjs arb            # NEW: funding spread scanner across Binance, Bybit, Hyperliquid
+node market.mjs movers         # NEW: biggest 24h movers on liquid Binance perps
 ```
+
+## 🆕 Funding spread scanner
+
+The same coin often pays different funding on different exchanges.
+`node market.mjs arb` pulls every perp from Binance, Bybit and Hyperliquid in 4 requests, normalizes funding to 1 hour and ranks the biggest gaps:
+
+```
+  coin        long here (pays less)        short here (gets paid)        spread/yr
+  WIF         Binance -0.0100%             Hyperliquid +0.0100%          175.2%
+  SOL         Hyperliquid -0.0030%         Bybit +0.0037%                59.1%
+```
+*(example output format, numbers are illustrative)*
+
+Annualized spread is before fees, slippage and price moves, and funding changes every hour. It's a scanner, not a signal.
 
 ## What's inside
 
 | File | What it does |
 |---|---|
-| `catalog.json` | 29 keyless endpoints from 18 providers: URL, method, what it returns. Feed it to your bot or AI agent |
-| `market.mjs` | Zero-dependency CLI: price spread across venues, funding scan, endpoint checker |
+| `catalog.json` | 33 keyless endpoints from 18 providers: URL, method, what it returns. Feed it to your bot or AI agent |
+| `market.mjs` | Zero-dependency CLI: price spread across venues, funding scan, **funding spread scanner**, 24h movers, endpoint checker |
 | `examples/btc_price.py` | BTC on 3 exchanges + spread, plain Python |
 | `examples/funding_scan.py` | Highest and lowest funding on every Hyperliquid perp in one call |
 | `examples/es_futures.py` | S&P 500, Nasdaq and oil futures from CME (delayed) |
