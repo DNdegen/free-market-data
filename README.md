@@ -16,11 +16,34 @@ node market.mjs funding SOL    # funding rates across 4 exchanges
 node market.mjs list futures   # endpoints by category
 node market.mjs get okx-oi     # call any endpoint by id
 node market.mjs check          # which endpoints answer right now
-node market.mjs arb            # NEW: funding spread scanner across Binance, Bybit, Hyperliquid
-node market.mjs movers         # NEW: biggest 24h movers on liquid Binance perps
+node market.mjs sentiment      # NEW: crowd mood 0-100 from 8 free sources
+node market.mjs arb            # funding spread scanner across Binance, Bybit, Hyperliquid
+node market.mjs movers         # biggest 24h movers on liquid Binance perps
 ```
 
-## 🆕 Funding spread scanner
+## 🆕 Market sentiment in one command
+
+`node market.mjs sentiment` (or `sentiment ETH`, `sentiment SOL`) pulls 8 free sources at once and turns them into one 0-100 crowd mood score:
+
+```
+BTC MARKET SENTIMENT  8 free sources · no keys
+  fear & greed     38/100                             bearish
+  long/short       1.36 longs per short               bullish
+  taker buy/sell   1.04 last hour                     neutral
+  open interest    +4.80% in 24h                      bullish
+  funding          +0.0060% per 8h                    neutral
+  put/call         0.67 puts per call (OI)            bullish
+  implied vol      DVOL 44.7                          info
+  stablecoins 7d   $290.0B, +0.69% 7d                 bullish
+
+  crowd mood  █████████████░░░░░░░  65/100 GREED
+```
+
+Sources: Alternative.me, Binance futures data (long/short accounts, taker volume, open interest, funding), Deribit (options put/call open interest, DVOL), DefiLlama (stablecoin supply). Options data exists only for BTC and ETH.
+
+It shows how the crowd is positioned right now. It is not a price prediction. Extreme readings on either side are where squeezes tend to start, so many traders read it as a contrarian gauge.
+
+## Funding spread scanner
 
 The same coin often pays different funding on different exchanges.
 `node market.mjs arb` pulls every perp from Binance, Bybit and Hyperliquid in 4 requests, normalizes funding to 1 hour and ranks the biggest gaps:
@@ -38,8 +61,8 @@ Annualized spread is before fees, slippage and price moves, and funding changes 
 
 | File | What it does |
 |---|---|
-| `catalog.json` | 33 keyless endpoints from 18 providers: URL, method, what it returns. Feed it to your bot or AI agent |
-| `market.mjs` | Zero-dependency CLI: price spread across venues, funding scan, **funding spread scanner**, 24h movers, endpoint checker |
+| `catalog.json` | 39 keyless endpoints from 20 providers: URL, method, what it returns. Feed it to your bot or AI agent |
+| `market.mjs` | Zero-dependency CLI: price spread across venues, funding scan, **market sentiment score**, funding spread scanner, 24h movers, endpoint checker |
 | `examples/btc_price.py` | BTC on 3 exchanges + spread, plain Python |
 | `examples/funding_scan.py` | Highest and lowest funding on every Hyperliquid perp in one call |
 | `examples/es_futures.py` | S&P 500, Nasdaq and oil futures from CME (delayed) |
@@ -66,7 +89,7 @@ Order books, trades, candles and tickers are public. Only trading and account ro
 | API | Good for | Docs |
 |---|---|---|
 | Binance Spot | Order books, klines, 24h tickers | [developers.binance.com](https://developers.binance.com) |
-| Binance USD-M Futures | Funding rates, open interest, mark price | [developers.binance.com](https://developers.binance.com) |
+| Binance USD-M Futures | Funding, open interest history, long/short ratio, taker buy/sell volume | [developers.binance.com](https://developers.binance.com) |
 | Bybit v5 | Spot and perp tickers, order books, funding | [bybit-exchange.github.io/docs](https://bybit-exchange.github.io/docs/) |
 | OKX | Tickers, candles, funding, open interest | [okx.com/docs-v5](https://www.okx.com/docs-v5/en/) |
 | Kraken | Spot tickers, OHLC, order books | [docs.kraken.com](https://docs.kraken.com) |
@@ -74,7 +97,7 @@ Order books, trades, candles and tickers are public. Only trading and account ro
 | KuCoin | Spot tickers, order books | [kucoin.com/docs](https://www.kucoin.com/docs-new) |
 | Bitfinex | Spot, derivatives, funding, order books | [docs.bitfinex.com](https://docs.bitfinex.com) |
 | Hyperliquid | Perp mids, order books, funding, wallet positions | [hyperliquid.gitbook.io](https://hyperliquid.gitbook.io/hyperliquid-docs) |
-| Deribit | BTC/ETH index, options data | [docs.deribit.com](https://docs.deribit.com) |
+| Deribit | BTC/ETH index, every option's OI and IV, DVOL volatility index | [docs.deribit.com](https://docs.deribit.com) |
 
 ## DEX & memecoins
 
@@ -97,6 +120,9 @@ Order books, trades, candles and tickers are public. Only trading and account ro
 | API | Good for | Docs |
 |---|---|---|
 | Alternative.me | Crypto Fear & Greed Index | [alternative.me/crypto/fear-and-greed-index](https://alternative.me/crypto/fear-and-greed-index/) |
+| Binance futures data | Long/short account ratio, taker buy/sell ratio | [developers.binance.com](https://developers.binance.com) |
+| Deribit | Put/call open interest, DVOL implied volatility | [docs.deribit.com](https://docs.deribit.com) |
+| DefiLlama Stablecoins | Stablecoin supply growth (fresh money coming in) | [defillama.com/docs/api](https://defillama.com/docs/api) |
 
 ---
 
