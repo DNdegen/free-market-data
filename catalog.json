@@ -1,7 +1,7 @@
 {
   "name": "free-market-data",
   "by": "@DN_degen",
-  "checked": "2026-12-21",
+  "checked": "2026-12-25",
   "note": "Public endpoints that answered without an API key on the check date. Providers set their own rate limits, regional access and terms.",
   "endpoints": [
     {
@@ -273,6 +273,54 @@
       "method": "GET",
       "url": "https://www.sec.gov/files/company_tickers.json",
       "returns": "Every US ticker with its SEC CIK. Send a User-Agent with your contact"
+    },
+    {
+      "id": "binance-longshort",
+      "provider": "Binance",
+      "category": "sentiment",
+      "method": "GET",
+      "url": "https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=1h&limit=24",
+      "returns": "Long/short account ratio, 24h"
+    },
+    {
+      "id": "binance-taker",
+      "provider": "Binance",
+      "category": "sentiment",
+      "method": "GET",
+      "url": "https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=24",
+      "returns": "Taker buy/sell volume ratio, 24h"
+    },
+    {
+      "id": "binance-oi-hist",
+      "provider": "Binance",
+      "category": "futures",
+      "method": "GET",
+      "url": "https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25",
+      "returns": "Open interest history in coins and USD"
+    },
+    {
+      "id": "deribit-options",
+      "provider": "Deribit",
+      "category": "options",
+      "method": "GET",
+      "url": "https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option",
+      "returns": "Every BTC option: OI, IV, volume (put/call ratio)"
+    },
+    {
+      "id": "deribit-dvol",
+      "provider": "Deribit",
+      "category": "options",
+      "method": "GET",
+      "url": "https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC&resolution=86400&start_timestamp=1796000000000&end_timestamp=1798300000000",
+      "returns": "DVOL implied volatility index candles (set your own time range)"
+    },
+    {
+      "id": "defillama-stables",
+      "provider": "DefiLlama",
+      "category": "onchain",
+      "method": "GET",
+      "url": "https://stablecoins.llama.fi/stablecoins?includePrices=false",
+      "returns": "Stablecoin supply now, 1d, 7d and 30d ago"
     }
   ]
 }
