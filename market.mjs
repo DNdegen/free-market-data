@@ -9,6 +9,7 @@
 //   node market.mjs check             ping every endpoint, show which ones answer
 //   node market.mjs arb [N]           funding spread scanner: same coin, different funding on Binance / Bybit / Hyperliquid
 //   node market.mjs movers            biggest 24h movers on Binance perps (liquid coins only)
+//   node market.mjs sentiment [COIN]  crowd mood 0-100 from 8 free sources (long/short, takers, OI, funding, options, stablecoins)
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -166,6 +167,50 @@ async function movers() {
   console.log();
 }
 
+async function sentiment(coin = 'BTC') {
+  coin = coin.toUpperCase();
+  const sym = coin + 'USDT';
+  const F = 'https://fapi.binance.com';
+  const now = Date.now();
+  const clamp = v => Math.max(-1, Math.min(1, v));
+  const [fg, ls, tk, oi, fr, opt, dv, st] = await settle([
+    ['fear & greed',  async () => +(await call('https://api.alternative.me/fng/')).data[0].value],
+    ['long/short',    async () => +(await call(`${F}/futures/data/globalLongShortAccountRatio?symbol=${sym}&period=1h&limit=1`))[0].longShortRatio],
+    ['taker buy/sell',async () => +(await call(`${F}/futures/data/takerlongshortRatio?symbol=${sym}&period=1h&limit=1`))[0].buySellRatio],
+    ['open interest', async () => { const h = await call(`${F}/futures/data/openInterestHist?symbol=${sym}&period=1h&limit=25`); return +h.at(-1).sumOpenInterestValue / +h[0].sumOpenInterestValue - 1; }],
+    ['funding',       async () => +(await call(`${F}/fapi/v1/premiumIndex?symbol=${sym}`)).lastFundingRate],
+    ['put/call',      async () => { if (!['BTC', 'ETH'].includes(coin)) throw new Error('options only for BTC/ETH'); const r = (await call(`https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=${coin}&kind=option`)).result; let p = 0, k = 0; for (const o of r) o.instrument_name.endsWith('-P') ? p += o.open_interest : k += o.open_interest; return p / k; }],
+    ['implied vol',   async () => { if (!['BTC', 'ETH'].includes(coin)) throw new Error('DVOL only for BTC/ETH'); const d = (await call(`https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=${coin}&resolution=3600&start_timestamp=${now - 6 * 3600e3}&end_timestamp=${now}`)).result.data; return d.at(-1)[4]; }],
+    ['stablecoins 7d',async () => { const a = (await call('https://stablecoins.llama.fi/stablecoins?includePrices=false')).peggedAssets; let n = 0, w = 0; for (const x of a) { n += x.circulating?.peggedUSD || 0; w += x.circulatingPrevWeek?.peggedUSD || 0; } return { now: n, chg: n / w - 1 }; }],
+  ]);
+  const rows = [
+    [fg, v => v,                         v => (v - 50) / 50,         v => `${v}/100`],
+    [ls, v => v,                         v => (v - 1) / 0.8,         v => `${v.toFixed(2)} longs per short`],
+    [tk, v => v,                         v => (v - 1) / 0.3,         v => `${v.toFixed(2)} last hour`],
+    [oi, v => v,                         v => v / 0.1,               v => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}% in 24h`],
+    [fr, v => v,                         v => v / 0.0003,            v => `${pct(v)} per 8h`],
+    [opt, v => v,                        v => (1 - v) / 0.5,         v => `${v.toFixed(2)} puts per call (OI)`],
+    [dv, v => v,                         null,                       v => `DVOL ${v.toFixed(1)}`],
+    [st, v => v.chg,                     v => v / 0.02,              v => `$${(st[1].now / 1e9).toFixed(1)}B, ${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}% 7d`],
+  ];
+  console.log(c.b(`\n${coin} MARKET SENTIMENT`) + c.d('  8 free sources · no keys'));
+  const scores = [];
+  for (const [[name, raw, err], pick, score, fmt] of rows) {
+    if (raw == null) { console.log(`  ${name.padEnd(16)} ${c.d('n/a  ' + (err?.message || ''))}`); continue; }
+    const v = pick(raw);
+    let tag = c.d('info');
+    if (score) { const s = clamp(score(v)); scores.push(s); tag = s > 0.2 ? c.g('bullish') : s < -0.2 ? c.r('bearish') : c.y('neutral'); }
+    console.log(`  ${name.padEnd(16)} ${fmt(v).padEnd(34)} ${tag}`);
+  }
+  if (!scores.length) return console.log(c.r('\n  no data\n'));
+  const g = Math.round(50 + 50 * scores.reduce((a, b) => a + b, 0) / scores.length);
+  const label = g < 25 ? 'EXTREME FEAR' : g < 45 ? 'FEAR' : g < 55 ? 'NEUTRAL' : g < 75 ? 'GREED' : 'EXTREME GREED';
+  const col = g < 45 ? c.r : g < 55 ? c.y : c.g;
+  const bar = '█'.repeat(Math.round(g / 5)).padEnd(20, '░');
+  console.log(`\n  ${c.b('crowd mood')}  ${col(bar)}  ${col(c.b(g + '/100 ' + label))}`);
+  console.log(c.d(`  average of ${scores.length} readings. it shows how the crowd is positioned, not where price goes next\n`));
+}
+
 function list(cat) {
   const rows = catalog.endpoints.filter(e => !cat || e.category === cat);
   const cats = [...new Set(catalog.endpoints.map(e => e.category))];
@@ -195,7 +240,7 @@ async function check() {
 }
 
 const [cmd, arg] = process.argv.slice(2);
-const cmds = { list: () => list(arg), get: () => get(arg), pulse, funding: () => funding(arg), check, arb: () => arb(arg), movers };
+const cmds = { list: () => list(arg), get: () => get(arg), pulse, funding: () => funding(arg), check, arb: () => arb(arg), movers, sentiment: () => sentiment(arg) };
 if (!cmds[cmd]) {
   console.log(`
 ${c.b('free-market-data')} ${c.d('by @DN_degen · no API keys')}
@@ -207,6 +252,7 @@ ${c.b('free-market-data')} ${c.d('by @DN_degen · no API keys')}
   node market.mjs check            which endpoints answer right now
   node market.mjs arb              funding spread scanner across 3 exchanges
   node market.mjs movers           biggest 24h movers on Binance perps
+  node market.mjs sentiment        crowd mood 0-100 from 8 free sources
 `);
 } else {
   try { await cmds[cmd](); } catch (e) { console.error(c.r(e.message)); process.exitCode = 1; }
