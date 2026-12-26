@@ -9,6 +9,7 @@
 //   node market.mjs check             ping every endpoint, show which ones answer
 //   node market.mjs arb [N]           funding spread scanner: same coin, different funding on Binance / Bybit / Hyperliquid
 //   node market.mjs movers            biggest 24h movers on Binance perps (liquid coins only)
+//   node market.mjs squeeze [N]       squeeze radar: negative funding + rising open interest + top-trader positioning
 //   node market.mjs sentiment [COIN]  crowd mood 0-100 from 8 free sources (long/short, takers, OI, funding, options, stablecoins)
 
 import { readFileSync } from 'node:fs';
@@ -211,6 +212,40 @@ async function sentiment(coin = 'BTC') {
   console.log(c.d(`  average of ${scores.length} readings. it shows how the crowd is positioned, not where price goes next\n`));
 }
 
+async function squeeze(top = 8) {
+  top = Number(top) || 8;
+  const F = 'https://fapi.binance.com';
+  const [prem, t24, info] = await Promise.all([call(`${F}/fapi/v1/premiumIndex`), call(`${F}/fapi/v1/ticker/24hr`), call(`${F}/fapi/v1/fundingInfo`).catch(() => [])]);
+  const hours = {}; for (const i of info) hours[i.symbol] = Number(i.fundingIntervalHours) || 8;
+  const vol = {}, chg = {}; for (const r of t24) { vol[r.symbol] = Number(r.quoteVolume); chg[r.symbol] = Number(r.priceChangePercent); }
+  const liquid = prem.filter(p => p.symbol.endsWith('USDT') && vol[p.symbol] > 20_000_000)
+    .map(p => ({ sym: p.symbol, f8: Number(p.lastFundingRate) / (hours[p.symbol] || 8) * 8 }));
+  liquid.sort((a, b) => a.f8 - b.f8);
+  const picks = [...liquid.slice(0, top), ...liquid.slice(-top)];
+  const extra = await settle(picks.map(p => [p.sym, async () => {
+    const [oi, tp] = await Promise.all([
+      call(`${F}/futures/data/openInterestHist?symbol=${p.sym}&period=1h&limit=25`),
+      call(`${F}/futures/data/topLongShortPositionRatio?symbol=${p.sym}&period=1h&limit=1`),
+    ]);
+    return { oi: +oi.at(-1).sumOpenInterestValue / +oi[0].sumOpenInterestValue - 1, oiUsd: +oi.at(-1).sumOpenInterestValue, top: +tp[0].longShortRatio };
+  }]));
+  const rows = picks.map((p, i) => ({ ...p, ...(extra[i][1] || {}), px: chg[p.sym] }));
+  const tag = r => {
+    if (r.oi == null) return c.d('no OI data');
+    if (r.f8 < 0 && r.oi > 0.05) return c.g('▲ SHORT SQUEEZE RISK');
+    if (r.f8 > 0.0003 && r.oi > 0.05) return c.r('▼ LONG FLUSH RISK');
+    if (r.oi < -0.05) return c.d('cooling off');
+    return c.y('crowded');
+  };
+  const line = r => `  ${c.y(r.sym.replace('USDT', '').padEnd(9))} ${(r.f8 >= 0 ? c.g : c.r)(pct(r.f8).padEnd(10))} ${(r.oi == null ? '—' : (r.oi >= 0 ? '+' : '') + (r.oi * 100).toFixed(1) + '%').padEnd(8)} ${(r.oiUsd ? '$' + Math.round(r.oiUsd / 1e6) + 'M' : '—').padEnd(7)} ${(r.top ? r.top.toFixed(2) : '—').padEnd(6)} ${((r.px >= 0 ? '+' : '') + r.px.toFixed(1) + '%').padEnd(7)} ${tag(r)}`;
+  const head = c.d('  coin      funding/8h  OI 24h   OI      top L/S price   read');
+  console.log(c.b('\nSQUEEZE RADAR') + c.d(`  Binance perps with $20M+ volume · ${liquid.length} coins scanned`));
+  console.log(c.b('\n  SHORTS PAYING (negative funding)')); console.log(head); rows.slice(0, top).forEach(r => console.log(line(r)));
+  console.log(c.b('\n  LONGS PAYING (highest funding)')); console.log(head); rows.slice(top).reverse().forEach(r => console.log(line(r)));
+  console.log(c.d('\n  squeeze risk = shorts pay funding while open interest keeps growing: if price moves up they are forced to buy.'));
+  console.log(c.d('  top L/S = long/short position ratio of Binance top traders. a positioning read, not a signal.\n'));
+}
+
 function list(cat) {
   const rows = catalog.endpoints.filter(e => !cat || e.category === cat);
   const cats = [...new Set(catalog.endpoints.map(e => e.category))];
@@ -240,7 +275,7 @@ async function check() {
 }
 
 const [cmd, arg] = process.argv.slice(2);
-const cmds = { list: () => list(arg), get: () => get(arg), pulse, funding: () => funding(arg), check, arb: () => arb(arg), movers, sentiment: () => sentiment(arg) };
+const cmds = { list: () => list(arg), get: () => get(arg), pulse, funding: () => funding(arg), check, arb: () => arb(arg), movers, sentiment: () => sentiment(arg), squeeze: () => squeeze(arg) };
 if (!cmds[cmd]) {
   console.log(`
 ${c.b('free-market-data')} ${c.d('by @DN_degen · no API keys')}
@@ -253,6 +288,7 @@ ${c.b('free-market-data')} ${c.d('by @DN_degen · no API keys')}
   node market.mjs arb              funding spread scanner across 3 exchanges
   node market.mjs movers           biggest 24h movers on Binance perps
   node market.mjs sentiment        crowd mood 0-100 from 8 free sources
+  node market.mjs squeeze          squeeze radar: who is trapped right now
 `);
 } else {
   try { await cmds[cmd](); } catch (e) { console.error(c.r(e.message)); process.exitCode = 1; }
