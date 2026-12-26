@@ -16,12 +16,34 @@ node market.mjs funding SOL    # funding rates across 4 exchanges
 node market.mjs list futures   # endpoints by category
 node market.mjs get okx-oi     # call any endpoint by id
 node market.mjs check          # which endpoints answer right now
-node market.mjs sentiment      # NEW: crowd mood 0-100 from 8 free sources
+node market.mjs squeeze        # NEW: squeeze radar, who is trapped right now
+node market.mjs sentiment      # crowd mood 0-100 from 8 free sources
 node market.mjs arb            # funding spread scanner across Binance, Bybit, Hyperliquid
 node market.mjs movers         # biggest 24h movers on liquid Binance perps
 ```
 
-## 🆕 Market sentiment in one command
+## 🆕 Squeeze radar
+
+`node market.mjs squeeze` scans every liquid Binance perp and shows where one side of the market is stuck paying:
+
+```
+SQUEEZE RADAR  Binance perps with $20M+ volume
+
+  SHORTS PAYING (negative funding)
+  coin      funding/8h  OI 24h   OI      top L/S price   read
+  TIA       -0.0560%   +19.2%   $238M   1.66   -5.2%   ▲ SHORT SQUEEZE RISK
+  APT       -0.0480%   +19.2%   $238M   1.66   +6.5%   ▲ SHORT SQUEEZE RISK
+
+  LONGS PAYING (highest funding)
+  WIF       +0.0960%   +19.2%   $238M   1.66   +3.9%   ▼ LONG FLUSH RISK
+```
+*(example output format, numbers are illustrative)*
+
+For the coins with the most negative and the most positive funding it pulls 24h open interest change and the long/short position ratio of Binance top traders. Shorts paying funding while open interest keeps climbing is the classic squeeze setup: if price turns up, they are forced to buy back. `squeeze 12` shows 12 coins per side.
+
+It is a positioning read, not a buy or sell signal.
+
+## Market sentiment in one command
 
 `node market.mjs sentiment` (or `sentiment ETH`, `sentiment SOL`) pulls 8 free sources at once and turns them into one 0-100 crowd mood score:
 
@@ -61,8 +83,8 @@ Annualized spread is before fees, slippage and price moves, and funding changes 
 
 | File | What it does |
 |---|---|
-| `catalog.json` | 39 keyless endpoints from 20 providers: URL, method, what it returns. Feed it to your bot or AI agent |
-| `market.mjs` | Zero-dependency CLI: price spread across venues, funding scan, **market sentiment score**, funding spread scanner, 24h movers, endpoint checker |
+| `catalog.json` | 41 keyless endpoints from 20 providers: URL, method, what it returns. Feed it to your bot or AI agent |
+| `market.mjs` | Zero-dependency CLI: price spread across venues, funding scan, **squeeze radar**, market sentiment score, funding spread scanner, 24h movers, endpoint checker |
 | `examples/btc_price.py` | BTC on 3 exchanges + spread, plain Python |
 | `examples/funding_scan.py` | Highest and lowest funding on every Hyperliquid perp in one call |
 | `examples/es_futures.py` | S&P 500, Nasdaq and oil futures from CME (delayed) |
@@ -120,7 +142,7 @@ Order books, trades, candles and tickers are public. Only trading and account ro
 | API | Good for | Docs |
 |---|---|---|
 | Alternative.me | Crypto Fear & Greed Index | [alternative.me/crypto/fear-and-greed-index](https://alternative.me/crypto/fear-and-greed-index/) |
-| Binance futures data | Long/short account ratio, taker buy/sell ratio | [developers.binance.com](https://developers.binance.com) |
+| Binance futures data | Long/short ratio (all accounts and top traders), taker buy/sell ratio | [developers.binance.com](https://developers.binance.com) |
 | Deribit | Put/call open interest, DVOL implied volatility | [docs.deribit.com](https://docs.deribit.com) |
 | DefiLlama Stablecoins | Stablecoin supply growth (fresh money coming in) | [defillama.com/docs/api](https://defillama.com/docs/api) |
 
