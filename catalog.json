@@ -1,7 +1,7 @@
 {
   "name": "free-market-data",
   "by": "@DN_degen",
-  "checked": "2026-12-25",
+  "checked": "2026-12-26",
   "note": "Public endpoints that answered without an API key on the check date. Providers set their own rate limits, regional access and terms.",
   "endpoints": [
     {
@@ -321,6 +321,22 @@
       "method": "GET",
       "url": "https://stablecoins.llama.fi/stablecoins?includePrices=false",
       "returns": "Stablecoin supply now, 1d, 7d and 30d ago"
+    },
+    {
+      "id": "binance-top-position",
+      "provider": "Binance",
+      "category": "sentiment",
+      "method": "GET",
+      "url": "https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=1h&limit=24",
+      "returns": "Long/short position ratio of top traders, 24h"
+    },
+    {
+      "id": "binance-top-account",
+      "provider": "Binance",
+      "category": "sentiment",
+      "method": "GET",
+      "url": "https://fapi.binance.com/futures/data/topLongShortAccountRatio?symbol=BTCUSDT&period=1h&limit=24",
+      "returns": "Long/short account ratio of top traders, 24h"
     }
   ]
 }
