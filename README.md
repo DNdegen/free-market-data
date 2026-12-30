@@ -16,13 +16,23 @@ node market.mjs funding SOL    # funding rates across 4 exchanges
 node market.mjs list futures   # endpoints by category
 node market.mjs get okx-oi     # call any endpoint by id
 node market.mjs check          # which endpoints answer right now
-node market.mjs squeeze        # NEW: squeeze radar, who is trapped right now
+node market.mjs squeeze        # squeeze radar, who is trapped right now
 node market.mjs sentiment      # crowd mood 0-100 from 8 free sources
 node market.mjs arb            # funding spread scanner across Binance, Bybit, Hyperliquid
 node market.mjs movers         # biggest 24h movers on liquid Binance perps
 ```
 
-## 🆕 Squeeze radar
+## 🤖 NEW: Claude Opus 5.6 setup for trading bots
+
+The [`claude-setup/`](claude-setup/) folder is a drop-in Claude Code setup: a `CLAUDE.md` rulebook with hard risk limits, `/plan-bot` and `/verify` commands, and two subagents (`verify-bot`, `risk-guard`). Built on the workflow the creator of Claude Code shared publicly: plan first, never "done" without proof.
+
+It also lists the most-starred Claude repos worth adding, from obra/superpowers (345k ⭐) to anthropics/skills (213k ⭐).
+
+```bash
+cp -r free-market-data/claude-setup/.claude your-bot/ && cp free-market-data/claude-setup/CLAUDE.md your-bot/
+```
+
+## Squeeze radar
 
 `node market.mjs squeeze` scans every liquid Binance perp and shows where one side of the market is stuck paying:
 
